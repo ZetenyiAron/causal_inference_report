@@ -1,0 +1,401 @@
+---
+title: "Final Project — Question 1: Hosting Asylum Seekers and Far-Right Voting"
+author: "Patricia Labajova"
+date: "2026-11-27"
+output: html_document
+editor_options: 
+  markdown: 
+    wrap: 72
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+library(sandwich)   # vcovHC: heteroskedasticity-robust covariance
+library(lmtest)     # coeftest, waldtest
+library(AER)
+```
+
+# Data handling
+
+```{r load}
+mun <- read.csv("municipalities.csv")
+mun 
+```
+
+```{r construct}
+# Outcome: change in far-right vote share, 2009 -> 2015 state elections (percentage points)
+mun$change <- mun$vote2015 - mun$vote2009
+
+# Binary instrument: 1 if the municipality has ANY group accommodation building (buildings > 0)
+mun$buildings_any <- ifelse(mun$buildings > 0, 1, 0)
+
+# Population squared: control variable in the paper's specifications
+mun$pop_sq <- mun$pop^2
+```
+
+# Descriptive statistics by host status
+
+```{r means}
+vars_desc <- c("pop", "growth", "density", "women", "young",
+               "vocational", "secondary", "university",
+                "foreign", "unemployment", "revenue",
+               "vote2009", "vote2015", "change", "parl2013", "eu2014")
+
+means_table <- data.frame(
+  not_hosted = sapply(vars_desc, function(v) mean(mun[[v]][mun$host == 0])),
+  hosted     = sapply(vars_desc, function(v) mean(mun[[v]][mun$host == 1]))
+)
+round(means_table, 2)
+```
+
+## (a) Marginal t-tests
+
+For each variable $X$, test the balance null
+
+$$H_0: E[X \mid host = 1] = E[X \mid host = 0]$$
+
+by regressing $X$ on `host` and using a heteroskedasticity-robust t-test
+of the coefficient (the coefficient on `host` *is* the difference in
+means):
+
+```{r marginal-tests}
+for (v in vars_desc) {
+  m  <- lm(reformulate("host", response = v), data = mun)
+  ct <- coeftest(m, vcov = vcovHC(m, type = "HC3"))
+  cat(sprintf("%-12s  diff = %7.3f   p = %.4f\n",
+              v, ct["host", "Estimate"], ct["host", "Pr(>|t|)"]))
+}
+```
+
+A plain Welch two-sample t-test gives the same point estimate, e.g.
+`t.test(mun$vote2009[mun$host == 1], mun$vote2009[mun$host == 0])`, but
+the regression version with robust SEs is what the course uses.
+
+## (b) Standardized differences
+
+Scale-invariant magnitude measure; rule of thumb: $|st| > 0.05$
+indicates meaningful imbalance (PS9/PS10/PS11):
+
+```{r std-diffs}
+for (v in vars_desc) {
+  x1 <- mun[[v]][mun$host == 1]
+  x0 <- mun[[v]][mun$host == 0]
+  st <- (mean(x1) - mean(x0)) / sqrt((var(x1) + var(x0)) / 2)
+  flag <- ifelse(abs(st) > 0.05, "   <-- imbalanced", "")
+  cat(sprintf("%-12s  std.diff = %+.3f%s\n", v, st, flag))
+}
+```
+
+## (c) Joint predictive (Wald) test
+
+Is hosting jointly predictable from the paper's full control set?
+
+$$host = \alpha + X'\beta + U, \qquad H_0: \beta_1 = \dots = \beta_p = 0$$
+
+```{r joint-test}
+controls <- c("pop", "pop_sq", "growth", "density", "women", "young",
+              "vocational", "secondary", "university", "unemployment",
+              "foreign", "revenue", "linz", "federal")
+
+m_full <- lm(reformulate(controls, response = "host"), data = mun)
+m_0    <- lm(host ~ 1, data = mun)
+
+waldtest(m_full, m_0, vcov = function(x) vcovHC(x, type = "HC3"))
+```
+
+## Interpretation — what to write in the report
+
+- **Negative selection (key descriptive finding):** municipalities that
+  hosted asylum seekers had far-right support of **17.5%** in 2009 vs
+  **18.6%** in non-hosting municipalities (diff = −1.14 p.p., p =
+  0.014). Hosting municipalities were *less* far-right before the crisis
+  — exactly the selection problem the paper highlights.
+- **Naive effect estimate:** the `change` difference is **−0.83 p.p.**
+  (p = 0.011) — this replicates Table 3, column 1 of Steinmayr (2021)
+  and is your baseline "predictive" comparison. It cannot be read
+  causally.
+- **Balance:** hosting municipalities are systematically different —
+  larger (pop 3.3 vs 1.7 thousand), denser (189 vs 95 per km²), more
+  educated, more foreign-born, higher unemployment and revenue. Nearly
+  all standardized differences exceed 0.05 in absolute value.
+- **Joint test:** F = 26.8, p \< 2.2e-16 — hosting is strongly
+  predictable from observables. Hosting was **not random**, so naive
+  mean comparisons cannot be interpreted causally. This motivates the
+  causal designs in the next sections (regression adjustment, matching,
+  and IV using `buildings`).
+- **First-stage preview:** 61.7% of municipalities with a group
+  accommodation building hosted asylum seekers vs 26.2% without one —
+  the instrument is strong in the raw data.
+
+#### Overlap
+
+```{r}
+glm1 <- glm(reformulate(controls, response = "host"), data = mun, family = binomial(link = "logit"))
+ps1 <- predict(glm1, type = "response")
+
+ggplot(mun, aes(
+  x = ps1,
+  fill = factor(host, labels = c("Control", "Treated"))
+  )) +
+  geom_density(alpha = 0.5) +
+  labs(
+    title = "Propensity Score Overlap",
+    x = "Propensity score",
+    fill = "Treatment"
+  ) +
+  scale_fill_manual(values = c("blue", "red")) +
+  theme_minimal()
+
+min_hosted <- min(ps1[mun$host == 1])
+min_nothosted <- min(ps1[mun$host == 0])
+max_hosted <- max(ps1[mun$host == 1])
+max_nothosted <- max(ps1[mun$host == 0])
+print(min_hosted)
+print(min_nothosted)
+print(max_hosted)
+print(max_nothosted)
+
+common_min <- max(min_hosted, min_nothosted)
+common_max <- min(max_hosted, max_nothosted)
+common_max
+trim <- ps1 < common_max & ps1 > common_min
+ps1_trim <- ps1[trim]
+mun_trim <- mun[trim, ]
+
+y_trim <- mun_trim$change
+d_trim <- mun_trim$host
+```
+
+#### Propensity score balance test
+
+```{r}
+control_data <- mun[, controls]
+control_data$ps1 <- ps1
+control_data$host <- mun$host
+
+model_full <- lm(host ~ ., data = control_data)
+model_reduced <- lm(host ~ ps1, data = control_data)
+
+waldtest(model_reduced, model_full, vcov = vcovHC(model_full, type = "HC3"))
+```
+
+#### Matching on propensity scores
+
+```{r}
+mun_match <- mun
+n = nrow(mun_match)
+
+mun_match$match = numeric(n)
+for (i in seq(1,n)){
+  #find match + use outcome with replacement
+  mun_match$match[i] <- mun_match$change[order(abs(ps1[i] - ps1))[2]]
+}
+
+
+#order according to treatment: create y1 y0 
+y1.pmatch <- numeric(n)
+y0.pmatch <- numeric(n)
+
+y1.pmatch[mun_match$host==1] <- mun_match$change[mun_match$host==1]
+y1.pmatch[mun_match$host==0] <- mun_match$match[mun_match$host==0]
+
+y0.pmatch[mun_match$host==0] <- mun_match$change[mun_match$host==0]
+y0.pmatch[mun_match$host==1] <- mun_match$match[mun_match$host==1]
+
+#ate
+mean(y1.pmatch) - mean(y0.pmatch)
+```
+
+#### Regression adjustment
+
+```{r}
+mun_reg <- mun[, c("change", "host", controls)]
+
+#Centering all covariates
+mun_reg[, controls] <- lapply(
+  mun_reg[, controls],
+  function(x) x - mean(x, na.rm = TRUE)
+)
+
+# ATE regression adjustment
+m.joint <- lm(change ~ host *., data = mun_reg)
+
+# Robust standard error for the ATE
+robust_se <- coeftest(
+  m.joint,
+  vcov = vcovHC(m.joint, type = "HC3")
+)
+
+robust_se["host", ]
+```
+
+
+#### IPW
+
+```{r}
+#IPW:
+ipw.weights <- d_trim/ps1_trim + (1-d_trim)/(1-ps1_trim)
+m.ipw <- lm(change ~ host, weights = ipw.weights, data = mun_trim)
+coeftest(m.ipw, vcov = vcovHC(m.ipw, type = "HC3"))
+```
+
+
+# Naive OLS
+
+## (a) Without controls — Table 3, column 1
+
+```{r naive-ols}
+naive_OLS <- lm(change ~ host, data = mun)
+coeftest(naive_OLS, vcov = vcovHC(naive_OLS, type = "HC3"))
+```
+
+## (b) With covariates — Table 3, column 2
+
+`controls` is a character *vector* of variable names, so it cannot go
+into a formula directly — `lm(change ~ host + controls)` makes R look
+for a single column literally named `controls` (error: variable lengths
+differ). Build the formula with `reformulate()`, the same trick as in
+the joint Wald test above:
+
+```{r naive-ols-controls}
+naive_OLS_w_Cov <- lm(reformulate(c("host", controls), response = "change"), data = mun)
+coeftest(naive_OLS_w_Cov, vcov = vcovHC(naive_OLS_w_Cov, type = "HC3"))
+```
+
+`reformulate(c("host", controls), response = "change")` expands to
+`change ~ host + pop + pop_sq + growth + density + women + young + vocational + secondary + university + unemployment + foreign + revenue + linz + federal`
+— the paper's full 2011 control set.
+
+## (c) Both specifications side by side
+
+```{r ols-compare}
+no_ctrl <- coeftest(naive_OLS, vcov = vcovHC(naive_OLS, type = "HC3"))["host", ]
+w_ctrl  <- coeftest(naive_OLS_w_Cov, vcov = vcovHC(naive_OLS_w_Cov, type = "HC3"))["host", ]
+round(rbind(`(1) no controls` = no_ctrl, `(2) with controls` = w_ctrl), 3)
+```
+
+## Interpretation — what to write in the report
+
+- **Column 1:** $\hat b_1 = -0.834$ p.p. (HC3 SE 0.328, p = 0.011) —
+  replicates Table 3, column 1 of Steinmayr ($-0.83^{**}$).
+- **Column 2:** $\hat b_1 = -0.385$ p.p. (HC3 SE 0.327, p = 0.239) —
+  replicates Table 3, column 2 ($-0.39$). Adding the 14 controls halves
+  the magnitude and the estimate is no longer significant.
+- **Neither coefficient is causal.** The controls absorb the
+  *observable* differences (the balance table showed hosting
+  municipalities are larger, denser, higher-unemployment places), but
+  the selection problem runs through *unobservables* — persistent
+  political preferences and 2014/15 dynamics — that no control set can
+  capture. This motivates the IV design (next section).
+
+# IV: 2SLS with `buildings` as instrument
+
+The `ivreg()` formula has two parts, separated by `|`:
+
+- **left of `|`** — the outcome equation: `change ~ host + <controls>`
+  (endogenous regressor `host` plus the exogenous controls);
+- **right of `|`** — the instruments for that equation: the excluded
+  instrument `buildings` **plus the same exogenous controls** (they
+  instrument themselves). Prof's convention from `lecture_IV2.R`:
+  `ivreg(y ~ x + w | z1 + z2 + w)` — exogenous covariates go on *both*
+  sides.
+
+Do **not** use `.` here: it pulls in every column of `mun`, including
+`vote2009`/`vote2015` (which mechanically define `change`), `id`, the
+placebo outcomes (`parl2008`, `parl2013`, `eu2009`, `eu2014`) and the
+Question-2 variables (`border`, `border_czech`) — none of them belong in
+Table 4's specification, and `vote2015` alone would absorb the outcome.
+
+
+## (a) First stage — Table 2, column 2
+
+$$host_i = \pi_0 + \pi_1\,buildings_i + X_i'\pi_2 + U_i$$
+
+```{r first-stage}
+ctrl <- paste(controls, collapse = " + ")
+
+first_stage <- lm(as.formula(paste("host ~ buildings +", ctrl)), data = mun)
+coeftest(first_stage, vcov = vcovHC(first_stage, type = "HC3"))
+```
+## Table 2 and col 1
+
+```{r first-stage}
+ctrl <- paste(controls, collapse = " + ")
+
+first_stage <- lm(as.formula(paste("host ~ buildings_any +", ctrl)), data = mun)
+coeftest(first_stage, vcov = vcovHC(first_stage, type = "HC3"))
+```
+
+With one excluded instrument, the robust first-stage F is the squared
+robust t-statistic on `buildings` ($3.93^2 \approx 15.5$) — above the F
+\> 10 screen (paper: F $\approx$ 17.9, classical).
+
+## (b) Reduced form
+
+$$change_i = \alpha_0 + \alpha_1\,buildings_i + X_i'\alpha_2 + V_i$$
+
+```{r reduced-form}
+reduced_form <- lm(as.formula(paste("change ~ buildings +", ctrl)), data = mun)
+coeftest(reduced_form, vcov = vcovHC(reduced_form, type = "HC3"))
+```
+
+## (c) 2SLS — Table 4
+
+```{r iv-2sls}
+iv_count <- ivreg(as.formula(paste("change ~ host +", ctrl, "| buildings +", ctrl)),
+                  data = mun)
+iv_any   <- ivreg(as.formula(paste("change ~ host +", ctrl, "| buildings_any +", ctrl)),
+                  data = mun)
+
+# coeftest(iv_count, vcov = vcovHC(iv_count, type = "HC3"))
+# coeftest(iv_any,   vcov = vcovHC(iv_any,   type = "HC3"))
+summary(iv_count, diagnostics = TRUE)
+# Classical-SE diagnostics (first-stage F, Wu-Hausman); robust inference above:
+summary_table_count <- summary(iv_count, diagnostics = TRUE)
+summary_table_any <- summary(iv_any, diagnostics = TRUE)
+summary_table_count$coefficients["host", ]
+summary_table_any$coefficients["host", ]
+
+# YAYYYY
+```
+
+## (d) Durbin–Hausman–Wu endogeneity test (control function)
+
+Add the first-stage residuals to the structural equation: if `host` is
+exogenous, the coefficient on $\hat u$ is zero and OLS = 2SLS.
+
+```{r dhw}
+uhat <- resid(first_stage)
+cf <- lm(as.formula(paste("change ~ host + uhat +", ctrl)), data = mun)
+coeftest(cf, vcov = vcovHC(cf, type = "HC3"))
+```
+
+## Interpretation — what to write in the report
+
+- **First stage:** $\hat\pi_1 = 0.061$ (robust t = 3.93, p \< 0.0001) —
+  each additional 2011 group accommodation building raises the
+  probability of hosting by $\approx$ 6 p.p. (linear probability first
+  stage). Robust F $\approx$ 15.5 vs paper's 17.9 (classical) — strong
+  instrument.
+- **Reduced form:** $\hat\alpha_1 = -0.234$ (p = 0.008) — municipalities
+  with more 2011 buildings saw a *lower* far-right vote change.
+- **2SLS (count):** $\hat\beta_1 = -3.855$ (HC3 SE 1.55, p = 0.014) —
+  replicates Table 4, column 2 ($-3.86^{***}$). **2SLS
+  (`buildings_any`):** $-4.903$ (SE 2.55, p = 0.055) — replicates
+  $-4.90^{**}$.
+- **FWL cross-check:**
+  $\hat\alpha_1 / \hat\pi_1 = -0.234 / 0.0606 = -3.855$ — exactly the
+  2SLS estimate (both after partialling out $X$). In the
+  control-function regression (d), the coefficient on `host` also equals
+  the 2SLS estimate.
+- **OLS vs 2SLS:** OLS with controls gives $-0.39$, 2SLS gives $-3.86$.
+  Hosting municipalities were *negatively selected* on 2009 far-right
+  support; the 2015 statewide FPÖ surge lifted them back toward the mean
+  (mean reversion), biasing OLS toward zero. 2SLS keeps only the
+  building-induced variation in hosting.
+- **DHW:** t on $\hat u$ = 2.39 (p = 0.018) — reject exogeneity of
+  `host`; OLS and 2SLS differ significantly. (Caveat: *failing* to
+  reject would prove nothing — the test is valid only within the
+  maintained IV model.)
+- SEs are HC3-robust; the paper uses spatial HAC, so SEs — not estimates
+  — differ from Table 4. Footnote this.
