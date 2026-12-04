@@ -1,0 +1,17 @@
+---
+title: "Final Project"
+author: "Aron Zetenyi"
+date: "2026-11-27"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r}
+df <- read.csv("municipalities.csv")
+
+head(df)
+```
+
