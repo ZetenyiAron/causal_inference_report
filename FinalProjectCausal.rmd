@@ -93,9 +93,11 @@ Is hosting jointly predictable from the paper's full control set?
 $$host = \alpha + X'\beta + U, \qquad H_0: \beta_1 = \dots = \beta_p = 0$$
 
 ```{r joint-test}
+mun[mun$federal == 1, ]$host
+
 controls <- c("pop", "pop_sq", "growth", "density", "women", "young",
               "vocational", "secondary", "university", "unemployment",
-              "foreign", "revenue", "linz", "federal")
+              "foreign", "revenue", "linz")
 
 m_full <- lm(reformulate(controls, response = "host"), data = mun)
 m_0    <- lm(host ~ 1, data = mun)
@@ -158,7 +160,7 @@ print(max_nothosted)
 common_min <- max(min_hosted, min_nothosted)
 common_max <- min(max_hosted, max_nothosted)
 common_max
-trim <- ps1 < common_max & ps1 > common_min
+trim <- ps1 <= common_max & ps1 >= common_min
 ps1_trim <- ps1[trim]
 mun_trim <- mun[trim, ]
 
@@ -230,13 +232,26 @@ robust_se["host", ]
 ```
 
 
-#### IPW
+#### Hájek IPW 
 
 ```{r}
 #IPW:
 ipw.weights <- d_trim/ps1_trim + (1-d_trim)/(1-ps1_trim)
 m.ipw <- lm(change ~ host, weights = ipw.weights, data = mun_trim)
 coeftest(m.ipw, vcov = vcovHC(m.ipw, type = "HC3"))
+```
+
+#### AIPW
+
+```{r}
+# AIPW 
+mu1 <- lm(reformulate(controls, response = "change"), data = mun, subset = host == 1)
+mu0 <- lm(reformulate(controls, response = "change"), data = mun, subset = host == 0)
+m1h <- predict(mu1, newdata = mun); m0h <- predict(mu0, newdata = mun)
+aipw <- with(mun, host*(change - m1h)/ps1 - (1-host)*(change - m0h)/(1-ps1) + m1h - m0h)
+c(tau = mean(aipw), se = sd(aipw)/sqrt(nrow(mun)))                   # full sample
+tr <- ps1 <= common_max & ps1 >= common_min
+c(tau = mean(aipw[tr]), se = sd(aipw[tr])/sqrt(sum(tr)))             # common support
 ```
 
 
@@ -312,7 +327,11 @@ Table 4's specification, and `vote2015` alone would absorb the outcome.
 $$host_i = \pi_0 + \pi_1\,buildings_i + X_i'\pi_2 + U_i$$
 
 ```{r first-stage}
-ctrl <- paste(controls, collapse = " + ")
+controls_iv <- c("pop", "pop_sq", "growth", "density", "women", "young",
+              "vocational", "secondary", "university", "unemployment",
+              "foreign", "revenue", "linz", "federal")
+
+ctrl <- paste(controls_iv, collapse = " + ")
 
 first_stage <- lm(as.formula(paste("host ~ buildings +", ctrl)), data = mun)
 coeftest(first_stage, vcov = vcovHC(first_stage, type = "HC3"))
