@@ -465,6 +465,9 @@ iv_both_summary <- summary(iv_both, diagnostics=TRUE, vcov=sandwich::sandwich)
 round(iv_both_summary$diagnostics["Sargan",], digits = 4)
 ```
 
+
+#### Anderson Rubin
+
 ```{r}
 # AR confidence sets (Sec. D.5): for each candidate b0, test the instrument
 # in the regression of (change - b0*host) on controls + Z (HC3)
@@ -478,5 +481,46 @@ ar_ci <- function(zvar, grid = seq(-30, 5, by = 0.05)) {
 }
 ar_ci("buildings")                               # -8.35  -1.10
 ar_ci("buildings_any", grid = seq(-80, 5, 0.05)) # -15.70 -1.00
+```
+
+
+#### Placebo outcomes
+
+```{r}
+mun_placebo <- mun
+mun_placebo$change2 <- mun_placebo$parl2013 - mun_placebo$parl2008
+mun_placebo$change3 <- mun_placebo$eu2014 - mun_placebo$eu2009
+
+
+# 2013 - 2008 Parlamentary:
+iv_count <- ivreg(as.formula(paste("change2 ~ host +", ctrl, "| buildings +", ctrl)),
+                  data = mun_placebo)
+iv_any   <- ivreg(as.formula(paste("change2 ~ host +", ctrl, "| buildings_any +", ctrl)),
+                  data = mun_placebo)
+
+# coeftest(iv_count, vcov = vcovHC(iv_count, type = "HC3"))
+# coeftest(iv_any,   vcov = vcovHC(iv_any,   type = "HC3"))
+summary(iv_count, diagnostics = TRUE)
+# Classical-SE diagnostics (first-stage F, Wu-Hausman); robust inference above:
+summary_table_count <- summary(iv_count, diagnostics = TRUE)
+summary_table_any <- summary(iv_any, diagnostics = TRUE)
+summary_table_count$coefficients["host", ]
+summary_table_any$coefficients["host", ]
+
+
+# 2014 - 2009 EU:
+iv_count <- ivreg(as.formula(paste("change3 ~ host +", ctrl, "| buildings +", ctrl)),
+                  data = mun_placebo)
+iv_any   <- ivreg(as.formula(paste("change3 ~ host +", ctrl, "| buildings_any +", ctrl)),
+                  data = mun_placebo)
+
+# coeftest(iv_count, vcov = vcovHC(iv_count, type = "HC3"))
+# coeftest(iv_any,   vcov = vcovHC(iv_any,   type = "HC3"))
+summary(iv_count, diagnostics = TRUE)
+# Classical-SE diagnostics (first-stage F, Wu-Hausman); robust inference above:
+summary_table_count <- summary(iv_count, diagnostics = TRUE)
+summary_table_any <- summary(iv_any, diagnostics = TRUE)
+summary_table_count$coefficients["host", ]
+summary_table_any$coefficients["host", ]
 ```
 
