@@ -208,6 +208,36 @@ y0.pmatch[mun_match$host==1] <- mun_match$match[mun_match$host==1]
 mean(y1.pmatch) - mean(y0.pmatch)
 ```
 
+#### CORRECT PROPENSITY MATCHING (AI)
+
+```{r}
+mun_match <- mun
+n <- nrow(mun_match)
+trt <- which(mun_match$host == 1) # treated units
+ctl <- which(mun_match$host == 0) # control units
+ps_t <- ps1[trt]; ps_c <- ps1[ctl]
+
+# 1-NN matching on the propensity score, restricted to the opposite
+# treatment arm, with replacement (ATE version)
+y1.pmatch <- numeric(n); y0.pmatch <- numeric(n)
+y1.pmatch[trt] <- mun_match$change[trt]                       # own outcome
+y0.pmatch[trt] <- sapply(ps_t, function(p)                     # nearest untreated
+  mun_match$change[ctl[which.min(abs(ps_c - p))]])
+y0.pmatch[ctl] <- mun_match$change[ctl]                         # own outcome
+y1.pmatch[ctl] <- sapply(ps_c, function(p)                     # nearest hosted
+  mun_match$change[trt[which.min(abs(ps_t - p))]])
+
+mean(y1.pmatch) - mean(y0.pmatch)   # ATE = -0.56
+
+# ATE and inference: one-sample test on the matched differences.
+# NB: this SE ignores match reuse and estimation of the propensity
+# score (Abadie-Imbens SEs are beyond course content)
+d_psm <- y1.pmatch - y0.pmatch
+m_psm <- lm(d_psm ~ 1)
+coeftest(m_psm, vcov = vcovHC(m_psm, type = "HC3"))
+```
+
+
 #### Regression adjustment
 
 ```{r}
@@ -339,7 +369,7 @@ coeftest(first_stage, vcov = vcovHC(first_stage, type = "HC3"))
 ## Table 2 and col 1
 
 ```{r first-stage}
-ctrl <- paste(controls, collapse = " + ")
+ctrl <- paste(controls_iv, collapse = " + ")
 
 first_stage <- lm(as.formula(paste("host ~ buildings_any +", ctrl)), data = mun)
 coeftest(first_stage, vcov = vcovHC(first_stage, type = "HC3"))
@@ -418,3 +448,35 @@ coeftest(cf, vcov = vcovHC(cf, type = "HC3"))
   maintained IV model.)
 - SEs are HC3-robust; the paper uses spatial HAC, so SEs — not estimates
   — differ from Table 4. Footnote this.
+  
+```{r}
+sum(mun$host[mun$buildings_any == 0])
+length(mun$host[mun$host == 1])
+sum(mun$host)
+```
+  
+#### Sargan test (Overidentification)
+
+```{r}
+iv_both <- ivreg(as.formula(paste("change ~ host +", ctrl, "| buildings + buildings_any +", ctrl)),
+                  data = mun)
+
+iv_both_summary <- summary(iv_both, diagnostics=TRUE, vcov=sandwich::sandwich)
+round(iv_both_summary$diagnostics["Sargan",], digits = 4)
+```
+
+```{r}
+# AR confidence sets (Sec. D.5): for each candidate b0, test the instrument
+# in the regression of (change - b0*host) on controls + Z (HC3)
+ar_ci <- function(zvar, grid = seq(-30, 5, by = 0.05)) {
+  keep <- sapply(grid, function(b0) {
+    mun$yb <- mun$change - b0 * mun$host
+    m <- lm(reformulate(c(controls_iv, zvar), "yb"), data = mun)
+    coeftest(m, vcov = vcovHC(m, type = "HC3"))[zvar, "Pr(>|t|)"] >= 0.05
+  })
+  range(grid[keep])
+}
+ar_ci("buildings")                               # -8.35  -1.10
+ar_ci("buildings_any", grid = seq(-80, 5, 0.05)) # -15.70 -1.00
+```
+
