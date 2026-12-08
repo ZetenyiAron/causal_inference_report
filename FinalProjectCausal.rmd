@@ -493,34 +493,34 @@ mun_placebo$change3 <- mun_placebo$eu2014 - mun_placebo$eu2009
 
 
 # 2013 - 2008 Parlamentary:
-iv_count <- ivreg(as.formula(paste("change2 ~ host +", ctrl, "| buildings +", ctrl)),
+iv_count_pl <- ivreg(as.formula(paste("change2 ~ host +", ctrl, "| buildings +", ctrl)),
                   data = mun_placebo)
-iv_any   <- ivreg(as.formula(paste("change2 ~ host +", ctrl, "| buildings_any +", ctrl)),
+iv_any_pl <- ivreg(as.formula(paste("change2 ~ host +", ctrl, "| buildings_any +", ctrl)),
                   data = mun_placebo)
 
-# coeftest(iv_count, vcov = vcovHC(iv_count, type = "HC3"))
-# coeftest(iv_any,   vcov = vcovHC(iv_any,   type = "HC3"))
-summary(iv_count, diagnostics = TRUE)
+coeftest(iv_count_pl, vcov = vcovHC(iv_count, type = "HC3"))
+coeftest(iv_any_pl,   vcov = vcovHC(iv_any,   type = "HC3"))
+# summary(iv_count, diagnostics = TRUE)
 # Classical-SE diagnostics (first-stage F, Wu-Hausman); robust inference above:
-summary_table_count <- summary(iv_count, diagnostics = TRUE)
-summary_table_any <- summary(iv_any, diagnostics = TRUE)
-summary_table_count$coefficients["host", ]
-summary_table_any$coefficients["host", ]
+# summary_table_count <- summary(iv_count, diagnostics = TRUE)
+# summary_table_any <- summary(iv_any, diagnostics = TRUE)
+# summary_table_count$coefficients["host", ]
+# summary_table_any$coefficients["host", ]
 
 
 # 2014 - 2009 EU:
-iv_count <- ivreg(as.formula(paste("change3 ~ host +", ctrl, "| buildings +", ctrl)),
+iv_count_eu <- ivreg(as.formula(paste("change3 ~ host +", ctrl, "| buildings +", ctrl)),
                   data = mun_placebo)
-iv_any   <- ivreg(as.formula(paste("change3 ~ host +", ctrl, "| buildings_any +", ctrl)),
+iv_any_eu <- ivreg(as.formula(paste("change3 ~ host +", ctrl, "| buildings_any +", ctrl)),
                   data = mun_placebo)
 
-# coeftest(iv_count, vcov = vcovHC(iv_count, type = "HC3"))
-# coeftest(iv_any,   vcov = vcovHC(iv_any,   type = "HC3"))
-summary(iv_count, diagnostics = TRUE)
+coeftest(iv_count_eu, vcov = vcovHC(iv_count, type = "HC3"))
+coeftest(iv_any_eu,   vcov = vcovHC(iv_any,   type = "HC3"))
+#summary(iv_count, diagnostics = TRUE)
 # Classical-SE diagnostics (first-stage F, Wu-Hausman); robust inference above:
-summary_table_count <- summary(iv_count, diagnostics = TRUE)
-summary_table_any <- summary(iv_any, diagnostics = TRUE)
-summary_table_count$coefficients["host", ]
-summary_table_any$coefficients["host", ]
+#summary_table_count <- summary(iv_count, diagnostics = TRUE)
+#summary_table_any <- summary(iv_any, diagnostics = TRUE)
+#summary_table_count$coefficients["host", ]
+#summary_table_any$coefficients["host", ]
 ```
 
