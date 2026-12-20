@@ -245,7 +245,7 @@ round(rbind(`(1) no controls` = no_ctrl, `(2) with controls` = w_ctrl), 3)
 
 $$host_i = \pi_0 + \pi_1\,buildings_i + X_i'\pi_2 + U_i$$
 
-```{r first-stage}
+```{r first-stage-buildings}
 controls_iv <- c("pop", "pop_sq", "growth", "density", "women", "young",
               "vocational", "secondary", "university", "unemployment",
               "foreign", "revenue", "linz", "federal")
@@ -257,7 +257,7 @@ coeftest(first_stage, vcov = vcovHC(first_stage_buildings, type = "HC3"))
 ```
 ## Table 2 and col 1
 
-```{r first-stage}
+```{r first-stage-buildings_any}
 ctrl <- paste(controls_iv, collapse = " + ")
 
 first_stage_buildings_any <- lm(as.formula(paste("host ~ buildings_any +", ctrl)), data = mun)
