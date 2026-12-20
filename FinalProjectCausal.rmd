@@ -253,7 +253,7 @@ controls_iv <- c("pop", "pop_sq", "growth", "density", "women", "young",
 ctrl <- paste(controls_iv, collapse = " + ")
 
 first_stage_buildings <- lm(as.formula(paste("host ~ buildings +", ctrl)), data = mun)
-coeftest(first_stage, vcov = vcovHC(first_stage_buildings, type = "HC3"))
+coeftest(first_stage_buildings, vcov = vcovHC(first_stage_buildings, type = "HC3"))
 ```
 ## Table 2 and col 1
 
@@ -261,7 +261,7 @@ coeftest(first_stage, vcov = vcovHC(first_stage_buildings, type = "HC3"))
 ctrl <- paste(controls_iv, collapse = " + ")
 
 first_stage_buildings_any <- lm(as.formula(paste("host ~ buildings_any +", ctrl)), data = mun)
-coeftest(first_stage_buildings_any, vcov = vcovHC(first_stage, type = "HC3"))
+coeftest(first_stage_buildings_any, vcov = vcovHC(first_stage_buildings_any, type = "HC3"))
 ```
 
 ## (b) Reduced form
