@@ -20,7 +20,6 @@ library(ggplot2)
 
 ```{r load}
 mun <- read.csv("municipalities.csv")
-mun 
 ```
 
 ```{r construct}
@@ -145,33 +144,6 @@ waldtest(model_reduced, model_full, vcov = vcovHC(model_full, type = "HC3"))
 
 ```{r}
 mun_match <- mun
-n = nrow(mun_match)
-
-mun_match$match = numeric(n)
-for (i in seq(1,n)){
-  #find match + use outcome with replacement
-  mun_match$match[i] <- mun_match$change[order(abs(ps1[i] - ps1))[2]]
-}
-
-
-#order according to treatment: create y1 y0 
-y1.pmatch <- numeric(n)
-y0.pmatch <- numeric(n)
-
-y1.pmatch[mun_match$host==1] <- mun_match$change[mun_match$host==1]
-y1.pmatch[mun_match$host==0] <- mun_match$match[mun_match$host==0]
-
-y0.pmatch[mun_match$host==0] <- mun_match$change[mun_match$host==0]
-y0.pmatch[mun_match$host==1] <- mun_match$match[mun_match$host==1]
-
-#ate
-mean(y1.pmatch) - mean(y0.pmatch)
-```
-
-#### CORRECT PROPENSITY MATCHING (AI)
-
-```{r}
-mun_match <- mun
 n <- nrow(mun_match)
 trt <- which(mun_match$host == 1) # treated units
 ctl <- which(mun_match$host == 0) # control units
@@ -280,16 +252,16 @@ controls_iv <- c("pop", "pop_sq", "growth", "density", "women", "young",
 
 ctrl <- paste(controls_iv, collapse = " + ")
 
-first_stage <- lm(as.formula(paste("host ~ buildings +", ctrl)), data = mun)
-coeftest(first_stage, vcov = vcovHC(first_stage, type = "HC3"))
+first_stage_buildings <- lm(as.formula(paste("host ~ buildings +", ctrl)), data = mun)
+coeftest(first_stage, vcov = vcovHC(first_stage_buildings, type = "HC3"))
 ```
 ## Table 2 and col 1
 
 ```{r first-stage}
 ctrl <- paste(controls_iv, collapse = " + ")
 
-first_stage <- lm(as.formula(paste("host ~ buildings_any +", ctrl)), data = mun)
-coeftest(first_stage, vcov = vcovHC(first_stage, type = "HC3"))
+first_stage_buildings_any <- lm(as.formula(paste("host ~ buildings_any +", ctrl)), data = mun)
+coeftest(first_stage_buildings_any, vcov = vcovHC(first_stage, type = "HC3"))
 ```
 
 ## (b) Reduced form
@@ -322,7 +294,7 @@ summary_table_any$coefficients["host", ]
 ## (d) Durbin–Hausman–Wu endogeneity test (control function)
 
 ```{r dhw}
-uhat <- resid(first_stage)
+uhat <- resid(first_stage_buildings)
 cf <- lm(as.formula(paste("change ~ host + uhat +", ctrl)), data = mun)
 coeftest(cf, vcov = vcovHC(cf, type = "HC3"))
 ```
