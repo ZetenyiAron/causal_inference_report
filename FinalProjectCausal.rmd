@@ -298,14 +298,6 @@ uhat <- resid(first_stage_buildings)
 cf <- lm(as.formula(paste("change ~ host + uhat +", ctrl)), data = mun)
 coeftest(cf, vcov = vcovHC(cf, type = "HC3"))
 ```
-
-## Interpretation — what to write in the report
-
-```{r}
-sum(mun$host[mun$buildings_any == 0])
-length(mun$host[mun$host == 1])
-sum(mun$host)
-```
   
 #### Sargan test (Overidentification)
 
@@ -350,8 +342,8 @@ iv_count_pl <- ivreg(as.formula(paste("change2 ~ host +", ctrl, "| buildings +",
 iv_any_pl <- ivreg(as.formula(paste("change2 ~ host +", ctrl, "| buildings_any +", ctrl)),
                   data = mun_placebo)
 
-coeftest(iv_count_pl, vcov = vcovHC(iv_count, type = "HC3"))
-coeftest(iv_any_pl,   vcov = vcovHC(iv_any,   type = "HC3"))
+coeftest(iv_count_pl, vcov = vcovHC(iv_count_pl, type = "HC3"))
+coeftest(iv_any_pl,   vcov = vcovHC(iv_any_pl,   type = "HC3"))
 # summary(iv_count, diagnostics = TRUE)
 # Classical-SE diagnostics (first-stage F, Wu-Hausman); robust inference above:
 # summary_table_count <- summary(iv_count, diagnostics = TRUE)
@@ -366,8 +358,8 @@ iv_count_eu <- ivreg(as.formula(paste("change3 ~ host +", ctrl, "| buildings +",
 iv_any_eu <- ivreg(as.formula(paste("change3 ~ host +", ctrl, "| buildings_any +", ctrl)),
                   data = mun_placebo)
 
-coeftest(iv_count_eu, vcov = vcovHC(iv_count, type = "HC3"))
-coeftest(iv_any_eu,   vcov = vcovHC(iv_any,   type = "HC3"))
+coeftest(iv_count_eu, vcov = vcovHC(iv_count_eu, type = "HC3"))
+coeftest(iv_any_eu,   vcov = vcovHC(iv_any_eu,   type = "HC3"))
 #summary(iv_count, diagnostics = TRUE)
 # Classical-SE diagnostics (first-stage F, Wu-Hausman); robust inference above:
 #summary_table_count <- summary(iv_count, diagnostics = TRUE)
